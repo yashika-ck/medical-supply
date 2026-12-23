@@ -240,6 +240,10 @@
 
     function isSolid(x, y) {
       const half = player.w / 2 - 2;
+      // Keep ambulance strictly inside the canvas bounds
+      if (x - half < 0 || x + half > canvas.width || y - half < 0 || y + half > canvas.height) {
+        return true;
+      }
       const points = [
         [x - half, y - half],
         [x + half, y - half],
@@ -248,7 +252,7 @@
       ];
       return points.some(([px, py]) => {
         const t = getTile(Math.floor(px / TILE), Math.floor(py / TILE));
-        return t === 'B';
+        return t !== 'R';
       });
     }
 
