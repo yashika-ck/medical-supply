@@ -1,0 +1,879 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Medical Supply Run — City Map</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background: #0f172a;
+            color: #f8fafc;
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            gap: 12px;
+            padding: 16px;
+        }
+
+        .hud {
+            width: 800px;
+            max-width: 100%;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            font-size: 14px;
+            background: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 8px;
+            padding: 10px 16px;
+        }
+
+        .hud-stats {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .hud-status {
+            font-size: 12px;
+            color: #cbd5e1;
+            text-align: center;
+            border-top: 1px solid #334155;
+            padding-top: 6px;
+        }
+
+        .hud strong {
+            color: #38bdf8;
+        }
+
+        .hud-timer {
+            color: #fbbf24;
+        }
+
+        .hud-timer.low {
+            color: #f87171;
+        }
+
+        .legend {
+            display: flex;
+            gap: 14px;
+            font-size: 12px;
+            color: #cbd5e1;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        .legend span {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .swatch {
+            width: 12px;
+            height: 12px;
+            border-radius: 2px;
+            display: inline-block;
+        }
+
+        .canvas-wrap {
+            position: relative;
+            width: 800px;
+            max-width: 100%;
+        }
+
+        canvas {
+            border: 2px solid #334155;
+            border-radius: 8px;
+            background: #1e293b;
+            max-width: 100%;
+            height: auto;
+            display: block;
+        }
+
+        .overlay {
+            position: absolute;
+            inset: 0;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 14px;
+            background: rgba(15, 23, 42, 0.88);
+            border-radius: 8px;
+            text-align: center;
+            padding: 24px;
+        }
+
+        .overlay.show {
+            display: flex;
+        }
+
+        .overlay h2 {
+            font-size: 32px;
+            font-weight: 800;
+            letter-spacing: 0.02em;
+        }
+
+        .overlay.win h2 {
+            color: #4ade80;
+        }
+
+        .overlay.lose h2 {
+            color: #f87171;
+        }
+
+        .overlay p {
+            font-size: 16px;
+            color: #e2e8f0;
+            max-width: 560px;
+            line-height: 1.5;
+        }
+
+        .restart-btn {
+            background: #38bdf8;
+            color: #0f172a;
+            border: none;
+            border-radius: 8px;
+            padding: 10px 24px;
+            font-size: 16px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        .restart-btn:hover {
+            filter: brightness(1.08);
+        }
+
+        .controls {
+            font-size: 12px;
+            color: #94a3b8;
+        }
+
+        .touch-controls {
+            display: grid;
+            grid-template-columns: repeat(3, 56px);
+            grid-template-rows: repeat(2, 52px);
+            gap: 8px;
+            justify-content: center;
+            margin-top: 4px;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+
+        .dpad-btn {
+            background: #1e293b;
+            color: #f8fafc;
+            border: 1px solid #475569;
+            border-radius: 10px;
+            font-size: 20px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            touch-action: none;
+        }
+
+        .dpad-btn:active,
+        .dpad-btn.active {
+            background: #38bdf8;
+            color: #0f172a;
+            border-color: #7dd3fc;
+        }
+
+        .dpad-up {
+            grid-column: 2;
+            grid-row: 1;
+        }
+
+        .dpad-left {
+            grid-column: 1;
+            grid-row: 2;
+        }
+
+        .dpad-down {
+            grid-column: 2;
+            grid-row: 2;
+        }
+
+        .dpad-right {
+            grid-column: 3;
+            grid-row: 2;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="hud">
+        <div class="hud-stats">
+            <div><strong>Medical Supply Run</strong></div>
+            <div>Level: <strong id="level">1</strong></div>
+            <div>Score: <strong id="score">0</strong></div>
+            <div>Time: <strong id="timer" class="hud-timer">01:30</strong></div>
+            <div>Deliveries: <strong id="deliveries">0 / 1</strong></div>
+        </div>
+        <div id="status" class="hud-status">Read the instructions and press Start</div>
+    </div>
+
+    <div class="canvas-wrap">
+        <canvas id="gameCanvas" width="800" height="600"></canvas>
+        <div id="overlay" class="overlay" role="dialog" aria-live="polite">
+            <h2 id="overlayTitle">Level 1: Tutorial</h2>
+            <p id="overlayText"></p>
+            <div style="display:flex; gap:10px; flex-wrap:wrap; justify-content:center;">
+                <button id="startBtn" class="restart-btn" type="button"
+                    style="display:none; background:#38bdf8;">Start</button>
+                <button id="nextLevelBtn" class="restart-btn" type="button"
+                    style="display:none; background:#4ade80;">Next Level</button>
+                <button id="restartBtn" class="restart-btn" type="button">Restart</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="legend">
+        <span><i class="swatch" style="background:#475569"></i>Road</span>
+        <span><i class="swatch" style="background:#3b82f6"></i>Building</span>
+        <span><i class="swatch" style="background:#f59e0b"></i>Supply Depot</span>
+        <span><i class="swatch" style="background:#ef4444"></i>Hospital</span>
+        <span><i class="swatch" style="background:#22c55e"></i>Park</span>
+        <span><i class="swatch" style="background:#f97316"></i>Road Block</span>
+    </div>
+    <div class="controls">Controls: Arrow keys, WASD, or on-screen buttons</div>
+
+    <div class="touch-controls" aria-label="On-screen driving controls">
+        <button class="dpad-btn dpad-up" data-dir="arrowup" aria-label="Move Up">▲</button>
+        <button class="dpad-btn dpad-left" data-dir="arrowleft" aria-label="Move Left">◀</button>
+        <button class="dpad-btn dpad-down" data-dir="arrowdown" aria-label="Move Down">▼</button>
+        <button class="dpad-btn dpad-right" data-dir="arrowright" aria-label="Move Right">▶</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const levelEl = document.getElementById('level');
+        const scoreEl = document.getElementById('score');
+        const timerEl = document.getElementById('timer');
+        const deliveriesEl = document.getElementById('deliveries');
+        const statusEl = document.getElementById('status');
+        const overlayEl = document.getElementById('overlay');
+        const overlayTitleEl = document.getElementById('overlayTitle');
+        const overlayTextEl = document.getElementById('overlayText');
+        const startBtn = document.getElementById('startBtn');
+        const nextLevelBtn = document.getElementById('nextLevelBtn');
+        const restartBtn = document.getElementById('restartBtn');
+
+        // 16 x 12 tile grid -> 16*50 = 800, 12*50 = 600
+        const TILE = 50;
+        const COLS = 16;
+        const ROWS = 12;
+
+        // =========================================================================
+        // EASY-TO-EDIT LEVEL CONFIGURATION
+        // Map tile codes:
+        //   R = Road, B = Building, D = Supply Depot, H = Hospital,
+        //   G = Park / Open Ground, X = Fixed Road Block
+        // Moving hazard format:
+        //   { col, row, axis: 'h' | 'v', min, max, speed, penalty }
+        // =========================================================================
+        const LEVELS = [
+            {
+                name: 'Tutorial',
+                timer: 90,
+                target: 1,
+                spawn: { col: 3, row: 2 },
+                depot: { col: 0, row: 2, w: 3, h: 2 },
+                hospital: { col: 13, row: 6, w: 2, h: 2 },
+                map: [
+                    'BBBRBBBBBRBBBBBR',
+                    'RRRRRRRRRRRRRRRR',
+                    'DDDRBGBBBRBGGBHR',
+                    'DDDRBBBBBRBGBBHR',
+                    'BBBRBGBBBRBBGGBR',
+                    'RRRRRRRRRRRRRRRR',
+                    'GGGRBBBGGRBBBHHR',
+                    'BBBRBGBBBRBBBHHR',
+                    'BBBRBBBBBRBGGBBR',
+                    'RRRRRRRRRRRRRRRR',
+                    'BBBRBGBBBRBGBBBR',
+                    'GGGRBBBBBRBBBBBR',
+                ],
+                hazards: [],
+            },
+            {
+                name: 'Detour Route',
+                timer: 90,
+                target: 2,
+                spawn: { col: 3, row: 2 },
+                depot: { col: 0, row: 2, w: 3, h: 2 },
+                hospital: { col: 13, row: 1, w: 2, h: 2 },
+                map: [
+                    'BBBRBBBBBRBBBRRR',
+                    'RRRRRXXRRRRRRHHR',
+                    'DDDRBBBRBBBBBHHR',
+                    'DDDRBBBRBBBBBBBR',
+                    'BBBRBBBRBBGGBBBR',
+                    'RRRRRRRRRRXRRRRR',
+                    'BBBRBBGRBBBRBBBR',
+                    'GGGRBBBRBBBRBBBR',
+                    'BBBRBBBRBBBRBBBR',
+                    'RRRRRRRRRRRRRRRR',
+                    'BBBRBBBBBBBRGBBR',
+                    'GGGRBBBBBBBRBBBR',
+                ],
+                hazards: [],
+            },
+            {
+                name: 'Emergency Express',
+                timer: 50,
+                target: 4,
+                spawn: { col: 3, row: 8 },
+                depot: { col: 0, row: 8, w: 3, h: 2 },
+                hospital: { col: 13, row: 2, w: 2, h: 2 },
+                map: [
+                    'BBBRBBBBBRBBBBBR',
+                    'RRRRRRRRRRRRRRRR',
+                    'BBBRBBBRBBBBBHHR',
+                    'GGGRBBBRBGBBBHHR',
+                    'BBBRBBBRBBBBBBBR',
+                    'RRRRRRRRRRRRRRRR',
+                    'BBBRBBBRBBBBBBBR',
+                    'BBBRBBBRBBBGGBBR',
+                    'DDDRBBBRBBBBBBBR',
+                    'DDDRRRRRRRRRRRRR',
+                    'BBBRBBBBBRBBBBBR',
+                    'GGGRBBBBBRBBBBBR',
+                ],
+                hazards: [
+                    { col: 6, row: 1, axis: 'h', min: 4, max: 13, speed: 140, penalty: 6 },
+                    { col: 7, row: 5, axis: 'v', min: 1, max: 9, speed: 125, penalty: 6 },
+                    { col: 10, row: 9, axis: 'h', min: 4, max: 13, speed: 135, penalty: 6 },
+                ],
+            },
+        ];
+
+        // Active level state
+        let currentLevelIndex = 0;
+        let map = [];
+        let depotZone = { x: 0, y: 0, w: 0, h: 0 };
+        let hospitalZone = { x: 0, y: 0, w: 0, h: 0 };
+        let activeHazards = [];
+        let hitCooldown = 0;
+
+        // Player ambulance
+        const player = {
+            x: 3 * TILE + TILE / 2,
+            y: 2 * TILE + TILE / 2,
+            w: 24,
+            h: 24,
+            speed: 190,
+            angle: 0,
+            carrying: false,
+        };
+
+        let level = 1;
+        let score = 0;
+        let deliveries = 0;
+        let targetDeliveries = 1;
+        let timeLeft = 90;
+        let gameState = 'ready'; // 'ready' | 'playing' | 'win' | 'lose'
+        let lastTime = 0;
+        let toastText = '';
+        let toastTimer = 0;
+        const keys = new Set();
+
+        function formatTime(sec) {
+            const s = Math.max(0, Math.ceil(sec));
+            const m = Math.floor(s / 60);
+            const rem = s % 60;
+            return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+        }
+
+        function updateHud() {
+            levelEl.textContent = level;
+            scoreEl.textContent = score;
+            deliveriesEl.textContent = `${deliveries} / ${targetDeliveries}`;
+            timerEl.textContent = formatTime(timeLeft);
+            timerEl.classList.toggle('low', timeLeft <= 10);
+        }
+
+        function loadLevel(index) {
+            currentLevelIndex = index;
+            const cfg = LEVELS[index];
+            level = index + 1;
+            map = cfg.map;
+            targetDeliveries = cfg.target;
+            deliveries = 0;
+            timeLeft = cfg.timer;
+            hitCooldown = 0;
+            depotZone = {
+                x: cfg.depot.col * TILE,
+                y: cfg.depot.row * TILE,
+                w: cfg.depot.w * TILE,
+                h: cfg.depot.h * TILE,
+            };
+            hospitalZone = {
+                x: cfg.hospital.col * TILE,
+                y: cfg.hospital.row * TILE,
+                w: cfg.hospital.w * TILE,
+                h: cfg.hospital.h * TILE,
+            };
+            activeHazards = cfg.hazards.map((h) => ({
+                x: h.col * TILE + TILE / 2,
+                y: h.row * TILE + TILE / 2,
+                axis: h.axis,
+                min: h.min * TILE + TILE / 2,
+                max: h.max * TILE + TILE / 2,
+                speed: h.speed,
+                penalty: h.penalty || 5,
+                dir: 1,
+                r: 14,
+            }));
+            player.x = cfg.spawn.col * TILE + TILE / 2;
+            player.y = cfg.spawn.row * TILE + TILE / 2;
+            player.angle = 0;
+            player.carrying = false;
+            toastText = '';
+            toastTimer = 0;
+            gameState = 'playing';
+            overlayEl.classList.remove('show', 'win', 'lose');
+            startBtn.style.display = 'none';
+            nextLevelBtn.style.display = 'none';
+            restartBtn.style.display = 'inline-block';
+            statusEl.textContent = `Level ${level} (${cfg.name}): Pick up supplies at the Depot`;
+            updateHud();
+
+            if (index === 0) {
+                gameState = 'ready';
+                overlayEl.classList.add('show');
+                overlayTitleEl.textContent = 'Level 1: Tutorial';
+                overlayTextEl.textContent = 'Pick up supplies at the amber Supply Depot, drive on the roads to the red Hospital, and make 1 delivery before the 90s timer runs out. Controls: Arrow keys, WASD, or touch buttons.';
+                startBtn.style.display = 'inline-block';
+                restartBtn.style.display = 'none';
+                statusEl.textContent = 'Read the instructions and press Start';
+            }
+        }
+
+        startBtn.addEventListener('click', () => {
+            gameState = 'playing';
+            overlayEl.classList.remove('show');
+            startBtn.style.display = 'none';
+            restartBtn.style.display = 'inline-block';
+            statusEl.textContent = 'Drive to the Supply Depot to pick up supplies';
+        });
+
+        function showEndScreen(state) {
+            gameState = state;
+            overlayEl.classList.remove('win', 'lose');
+            overlayEl.classList.add('show', state);
+            startBtn.style.display = 'none';
+            restartBtn.style.display = 'inline-block';
+            const hasNext = currentLevelIndex < LEVELS.length - 1;
+            if (state === 'win') {
+                if (hasNext) {
+                    overlayTitleEl.textContent = `Level ${level} Complete!`;
+                    overlayTextEl.textContent = `Delivered ${deliveries} / ${targetDeliveries} · Score: ${score}`;
+                    nextLevelBtn.style.display = 'inline-block';
+                    statusEl.textContent = 'Level complete! Click Next Level to continue';
+                } else {
+                    overlayTitleEl.textContent = 'All Levels Complete!';
+                    overlayTextEl.textContent = `Final Score: ${score} · You beat all ${LEVELS.length} levels!`;
+                    nextLevelBtn.style.display = 'none';
+                    statusEl.textContent = 'Victory! Click Restart to play again';
+                }
+            } else {
+                overlayTitleEl.textContent = "Time's Up!";
+                overlayTextEl.textContent = `Level ${level}: Delivered ${deliveries} / ${targetDeliveries} · Score: ${score}`;
+                nextLevelBtn.style.display = 'none';
+                statusEl.textContent = "Time's up! Click Restart to try again";
+            }
+        }
+
+        function resetGame() {
+            score = 0;
+            keys.clear();
+            loadLevel(0);
+        }
+
+        nextLevelBtn.addEventListener('click', () => {
+            keys.clear();
+            loadLevel(currentLevelIndex + 1);
+        });
+        restartBtn.addEventListener('click', resetGame);
+
+        window.addEventListener('keydown', (e) => {
+            if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) {
+                e.preventDefault();
+            }
+            keys.add(e.key.toLowerCase());
+        });
+        window.addEventListener('keyup', (e) => {
+            keys.delete(e.key.toLowerCase());
+        });
+
+        // On-screen touch & pointer controls
+        document.querySelectorAll('.dpad-btn').forEach((btn) => {
+            const dir = btn.dataset.dir;
+            const press = (e) => {
+                e.preventDefault();
+                keys.add(dir);
+                btn.classList.add('active');
+            };
+            const release = (e) => {
+                e.preventDefault();
+                keys.delete(dir);
+                btn.classList.remove('active');
+            };
+            btn.addEventListener('pointerdown', press);
+            btn.addEventListener('pointerup', release);
+            btn.addEventListener('pointercancel', release);
+            btn.addEventListener('pointerleave', release);
+        });
+
+        function getTile(col, row) {
+            if (col < 0 || col >= COLS || row < 0 || row >= ROWS) return 'B';
+            return map[row][col];
+        }
+
+        function isSolid(x, y) {
+            const half = player.w / 2 - 2;
+            // Keep ambulance strictly inside the canvas bounds
+            if (x - half < 0 || x + half > canvas.width || y - half < 0 || y + half > canvas.height) {
+                return true;
+            }
+            const points = [
+                [x - half, y - half],
+                [x + half, y - half],
+                [x - half, y + half],
+                [x + half, y + half],
+            ];
+            return points.some(([px, py]) => {
+                const t = getTile(Math.floor(px / TILE), Math.floor(py / TILE));
+                return t !== 'R';
+            });
+        }
+
+        function overlaps(ax, ay, ar, rect) {
+            return (
+                ax + ar > rect.x - 10 &&
+                ax - ar < rect.x + rect.w + 10 &&
+                ay + ar > rect.y - 10 &&
+                ay - ar < rect.y + rect.h + 10
+            );
+        }
+
+        function update(dt) {
+            if (gameState !== 'playing') {
+                if (toastTimer > 0) toastTimer = Math.max(0, toastTimer - dt);
+                return;
+            }
+
+            if (timeLeft > 0) {
+                timeLeft = Math.max(0, timeLeft - dt);
+                updateHud();
+                if (timeLeft === 0) {
+                    showEndScreen('lose');
+                    return;
+                }
+            }
+
+            let dx = 0;
+            let dy = 0;
+            if (keys.has('arrowup') || keys.has('w')) dy -= 1;
+            if (keys.has('arrowdown') || keys.has('s')) dy += 1;
+            if (keys.has('arrowleft') || keys.has('a')) dx -= 1;
+            if (keys.has('arrowright') || keys.has('d')) dx += 1;
+
+            if (dx !== 0 || dy !== 0) {
+                const len = Math.hypot(dx, dy);
+                dx /= len;
+                dy /= len;
+                player.angle = Math.atan2(dy, dx);
+
+                const nextX = Math.max(player.w / 2, Math.min(canvas.width - player.w / 2, player.x + dx * player.speed * dt));
+                const nextY = Math.max(player.h / 2, Math.min(canvas.height - player.h / 2, player.y + dy * player.speed * dt));
+
+                if (!isSolid(nextX, player.y)) player.x = nextX;
+                if (!isSolid(player.x, nextY)) player.y = nextY;
+            }
+
+            if (!player.carrying && overlaps(player.x, player.y, player.w / 2, depotZone)) {
+                player.carrying = true;
+                statusEl.textContent = 'Supplies loaded! Deliver them to the Hospital';
+                toastText = 'Supplies loaded';
+                toastTimer = 2.0;
+            }
+
+            if (toastTimer > 0) {
+                toastTimer = Math.max(0, toastTimer - dt);
+            }
+            if (hitCooldown > 0) {
+                hitCooldown = Math.max(0, hitCooldown - dt);
+            }
+
+            // Move hazards and check collision with ambulance
+            for (const h of activeHazards) {
+                if (h.axis === 'h') {
+                    h.x += h.dir * h.speed * dt;
+                    if (h.x <= h.min) { h.x = h.min; h.dir = 1; }
+                    if (h.x >= h.max) { h.x = h.max; h.dir = -1; }
+                } else {
+                    h.y += h.dir * h.speed * dt;
+                    if (h.y <= h.min) { h.y = h.min; h.dir = 1; }
+                    if (h.y >= h.max) { h.y = h.max; h.dir = -1; }
+                }
+
+                const dist = Math.hypot(player.x - h.x, player.y - h.y);
+                if (dist < h.r + 11 && hitCooldown === 0) {
+                    hitCooldown = 1.2;
+                    timeLeft = Math.max(0, timeLeft - h.penalty);
+                    toastText = `Hazard hit! -${h.penalty}s`;
+                    toastTimer = 1.5;
+                    updateHud();
+                    if (timeLeft === 0) {
+                        showEndScreen('lose');
+                        return;
+                    }
+                }
+            }
+
+            if (player.carrying && overlaps(player.x, player.y, player.w / 2, hospitalZone)) {
+                player.carrying = false;
+                score += 100;
+                deliveries += 1;
+                updateHud();
+                if (deliveries >= targetDeliveries) {
+                    showEndScreen('win');
+                } else {
+                    statusEl.textContent = 'Delivered! Return to the Supply Depot for a new pickup';
+                    toastText = 'Delivered! +100 pts';
+                    toastTimer = 2.0;
+                }
+            }
+        }
+
+        function drawRoadBlock(x, y) {
+            ctx.fillStyle = '#475569';
+            ctx.fillRect(x, y, TILE, TILE);
+
+            // Striped orange/white barricade
+            ctx.fillStyle = '#f97316';
+            ctx.fillRect(x + 6, y + 14, TILE - 12, TILE - 28);
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(x + 12, y + 14);
+            ctx.lineTo(x + 22, y + 36);
+            ctx.moveTo(x + 28, y + 14);
+            ctx.lineTo(x + 38, y + 36);
+            ctx.stroke();
+
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(x + 6, y + 14, TILE - 12, TILE - 28);
+        }
+
+        function drawMap() {
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    const code = map[r][c];
+                    const x = c * TILE;
+                    const y = r * TILE;
+
+                    if (code === 'X') {
+                        drawRoadBlock(x, y);
+                        ctx.strokeStyle = 'rgba(15, 23, 42, 0.25)';
+                        ctx.lineWidth = 1;
+                        ctx.strokeRect(x, y, TILE, TILE);
+                        continue;
+                    }
+
+                    if (code === 'R') {
+                        ctx.fillStyle = '#475569';
+                    } else if (code === 'B') {
+                        ctx.fillStyle = '#3b82f6';
+                    } else if (code === 'D') {
+                        ctx.fillStyle = '#f59e0b';
+                    } else if (code === 'H') {
+                        ctx.fillStyle = '#ef4444';
+                    } else {
+                        ctx.fillStyle = '#22c55e';
+                    }
+
+                    ctx.fillRect(x, y, TILE, TILE);
+                    ctx.strokeStyle = 'rgba(15, 23, 42, 0.25)';
+                    ctx.lineWidth = 1;
+                    ctx.strokeRect(x, y, TILE, TILE);
+
+                    if (code === 'B') {
+                        ctx.fillStyle = '#1d4ed8';
+                        ctx.fillRect(x + 8, y + 8, TILE - 16, TILE - 16);
+                    } else if (code === 'G') {
+                        ctx.fillStyle = 'rgba(22, 163, 74, 0.5)';
+                        ctx.beginPath();
+                        ctx.arc(x + TILE / 2, y + TILE / 2, 10, 0, Math.PI * 2);
+                        ctx.fill();
+                    } else if (code === 'R') {
+                        const left = getTile(c - 1, r) === 'R';
+                        const right = getTile(c + 1, r) === 'R';
+                        const up = getTile(c, r - 1) === 'R';
+                        const down = getTile(c, r + 1) === 'R';
+                        ctx.strokeStyle = 'rgba(226, 232, 240, 0.65)';
+                        ctx.lineWidth = 2;
+                        ctx.setLineDash([8, 6]);
+                        if ((left || right) && !(up || down)) {
+                            ctx.beginPath();
+                            ctx.moveTo(x + 4, y + TILE / 2);
+                            ctx.lineTo(x + TILE - 4, y + TILE / 2);
+                            ctx.stroke();
+                        } else if ((up || down) && !(left || right)) {
+                            ctx.beginPath();
+                            ctx.moveTo(x + TILE / 2, y + 4);
+                            ctx.lineTo(x + TILE / 2, y + TILE - 4);
+                            ctx.stroke();
+                        }
+                        ctx.setLineDash([]);
+                    }
+                }
+            }
+
+            // Supply Depot highlight & label
+            ctx.strokeStyle = '#fef3c7';
+            ctx.lineWidth = 3;
+            ctx.strokeRect(depotZone.x + 2, depotZone.y + 2, depotZone.w - 4, depotZone.h - 4);
+            ctx.fillStyle = '#78350f';
+            ctx.fillRect(depotZone.x + 58, depotZone.y + 18, 34, 24);
+            ctx.strokeStyle = '#fef3c7';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(depotZone.x + 58, depotZone.y + 18, 34, 24);
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 14px system-ui, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('SUPPLY DEPOT', depotZone.x + depotZone.w / 2, depotZone.y + 68);
+
+            // Hospital highlight & label
+            ctx.strokeStyle = '#fee2e2';
+            ctx.lineWidth = 3;
+            ctx.strokeRect(hospitalZone.x + 2, hospitalZone.y + 2, hospitalZone.w - 4, hospitalZone.h - 4);
+            const hx = hospitalZone.x + hospitalZone.w / 2;
+            const hy = hospitalZone.y + 34;
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(hx - 6, hy - 16, 12, 32);
+            ctx.fillRect(hx - 16, hy - 6, 32, 12);
+            ctx.font = 'bold 13px system-ui, sans-serif';
+            ctx.fillText('HOSPITAL', hx, hospitalZone.y + 78);
+        }
+
+        function drawHazards() {
+            for (const h of activeHazards) {
+                ctx.save();
+                ctx.translate(h.x, h.y);
+                ctx.fillStyle = '#f97316';
+                ctx.strokeStyle = '#0f172a';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(0, 0, h.r, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.fillStyle = '#fef08a';
+                ctx.font = 'bold 14px system-ui, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('!', 0, 1);
+                ctx.restore();
+            }
+        }
+
+        function drawPlayer() {
+            ctx.save();
+            ctx.translate(player.x, player.y);
+            ctx.rotate(player.angle);
+
+            // Body
+            ctx.fillStyle = '#ffffff';
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 2;
+            ctx.fillRect(-14, -10, 28, 20);
+            ctx.strokeRect(-14, -10, 28, 20);
+
+            // Windshield
+            ctx.fillStyle = '#38bdf8';
+            ctx.fillRect(5, -7, 7, 14);
+
+            // Supply box icon when carrying cargo
+            if (player.carrying) {
+                ctx.fillStyle = '#f59e0b';
+                ctx.strokeStyle = '#78350f';
+                ctx.lineWidth = 1.5;
+                ctx.fillRect(-11, -6, 12, 12);
+                ctx.strokeRect(-11, -6, 12, 12);
+                ctx.beginPath();
+                ctx.moveTo(-11, 0);
+                ctx.lineTo(1, 0);
+                ctx.stroke();
+            } else {
+                ctx.fillStyle = '#ef4444';
+                ctx.fillRect(-6, -2, 8, 4);
+                ctx.fillRect(-4, -4, 4, 8);
+            }
+
+            ctx.restore();
+        }
+
+        function render() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            drawMap();
+            drawHazards();
+            drawPlayer();
+
+            if (toastTimer > 0 && toastText) {
+                ctx.save();
+                ctx.font = 'bold 14px system-ui, sans-serif';
+                const tw = ctx.measureText(toastText).width;
+                const bx = canvas.width / 2 - tw / 2 - 14;
+                const by = 18;
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+                ctx.strokeStyle = '#f59e0b';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.roundRect(bx, by, tw + 28, 32, 8);
+                ctx.fill();
+                ctx.stroke();
+                ctx.fillStyle = '#fef3c7';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(toastText, canvas.width / 2, by + 16);
+                ctx.restore();
+            }
+        }
+
+        function gameLoop(timestamp) {
+            if (!lastTime) lastTime = timestamp;
+            const dt = Math.min((timestamp - lastTime) / 1000, 0.05);
+            lastTime = timestamp;
+
+            update(dt);
+            render();
+            requestAnimationFrame(gameLoop);
+        }
+
+        loadLevel(0);
+        requestAnimationFrame(gameLoop);
+    </script>
+</body>
+
+</html>
