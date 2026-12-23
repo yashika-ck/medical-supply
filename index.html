@@ -187,6 +187,61 @@
             filter: brightness(1.08);
         }
 
+        .menu-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            justify-content: center;
+        }
+
+        .menu-btn {
+            background: #1e293b;
+            color: #f8fafc;
+            border: 1px solid #475569;
+            border-radius: 8px;
+            padding: 10px 20px;
+            font-size: 15px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        .menu-btn.primary {
+            background: #38bdf8;
+            color: #0f172a;
+            border-color: #38bdf8;
+        }
+
+        .menu-btn:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+
+        .level-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+            gap: 10px;
+            width: 100%;
+            max-width: 560px;
+        }
+
+        .level-card-btn {
+            background: #1e293b;
+            color: #f8fafc;
+            border: 1px solid #38bdf8;
+            border-radius: 8px;
+            padding: 10px 8px;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        .level-card-btn:disabled {
+            border-color: #475569;
+            color: #94a3b8;
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
         .controls {
             font-size: 12px;
             color: #94a3b8;
@@ -268,14 +323,21 @@
     <div class="canvas-wrap">
         <canvas id="gameCanvas" width="800" height="600"></canvas>
         <div id="overlay" class="overlay" role="dialog" aria-live="polite">
-            <h2 id="overlayTitle">Level 1: Tutorial</h2>
+            <h2 id="overlayTitle">Medical Supply Run</h2>
             <p id="overlayText"></p>
-            <div style="display:flex; gap:10px; flex-wrap:wrap; justify-content:center;">
+            <div id="menuPanel" class="menu-actions" style="display:none;">
+                <button id="playBtn" class="menu-btn primary" type="button">Play</button>
+                <button id="howToBtn" class="menu-btn" type="button">How to Play</button>
+                <button id="levelSelectBtn" class="menu-btn" type="button">Level Select</button>
+            </div>
+            <div id="levelGrid" class="level-grid" style="display:none;"></div>
+            <div id="overlayActions" class="menu-actions">
                 <button id="startBtn" class="restart-btn" type="button"
                     style="display:none; background:#38bdf8;">Start</button>
                 <button id="nextLevelBtn" class="restart-btn" type="button"
                     style="display:none; background:#4ade80;">Next Level</button>
                 <button id="restartBtn" class="restart-btn" type="button">Restart</button>
+                <button id="backMenuBtn" class="menu-btn" type="button" style="display:none;">Menu</button>
             </div>
         </div>
     </div>
@@ -311,9 +373,15 @@
         const overlayEl = document.getElementById('overlay');
         const overlayTitleEl = document.getElementById('overlayTitle');
         const overlayTextEl = document.getElementById('overlayText');
+        const menuPanelEl = document.getElementById('menuPanel');
+        const levelGridEl = document.getElementById('levelGrid');
+        const playBtn = document.getElementById('playBtn');
+        const howToBtn = document.getElementById('howToBtn');
+        const levelSelectBtn = document.getElementById('levelSelectBtn');
         const startBtn = document.getElementById('startBtn');
         const nextLevelBtn = document.getElementById('nextLevelBtn');
         const restartBtn = document.getElementById('restartBtn');
+        const backMenuBtn = document.getElementById('backMenuBtn');
 
         // 16 x 12 tile grid -> 16*50 = 800, 12*50 = 600
         const TILE = 50;
@@ -502,7 +570,14 @@
         let deliveries = 0;
         let targetDeliveries = 1;
         let timeLeft = 90;
-        let gameState = 'ready'; // 'ready' | 'playing' | 'win' | 'lose'
+        let gameState = 'menu'; // 'menu' | 'ready' | 'playing' | 'win' | 'lose'
+        let unlockedLevel = 0; // 0-indexed highest unlocked level
+        try {
+            const saved = Number(localStorage.getItem('medicalSupplyUnlockedLevel'));
+            if (Number.isInteger(saved) && saved >= 0 && saved < LEVELS.length) {
+                unlockedLevel = saved;
+            }
+        } catch (_) { }
         let lastTime = 0;
         let toastText = '';
         let toastTimer = 0;
@@ -580,9 +655,12 @@
             toastTimer = 0;
             gameState = 'playing';
             overlayEl.classList.remove('show', 'win', 'lose');
+            menuPanelEl.style.display = 'none';
+            levelGridEl.style.display = 'none';
             startBtn.style.display = 'none';
             nextLevelBtn.style.display = 'none';
             restartBtn.style.display = 'inline-block';
+            backMenuBtn.style.display = 'inline-block';
             statusEl.textContent = `Level ${level} (${cfg.name}): Pick up supplies at the Depot`;
             updateHud();
 
@@ -593,15 +671,73 @@
                 overlayTextEl.textContent = 'Pick up supplies at the amber Supply Depot, drive on the roads to the red Hospital, and make 1 delivery before the 90s timer runs out. Controls: Arrow keys, WASD, or touch buttons.';
                 startBtn.style.display = 'inline-block';
                 restartBtn.style.display = 'none';
+                backMenuBtn.style.display = 'inline-block';
                 statusEl.textContent = 'Read the instructions and press Start';
             }
         }
+
+        function showStartMenu() {
+            gameState = 'menu';
+            keys.clear();
+            overlayEl.classList.remove('win', 'lose');
+            overlayEl.classList.add('show');
+            overlayTitleEl.textContent = 'Medical Supply Run';
+            overlayTextEl.textContent = 'Deliver medical supplies from the Depot to the Hospital before time runs out.';
+            menuPanelEl.style.display = 'flex';
+            levelGridEl.style.display = 'none';
+            startBtn.style.display = 'none';
+            nextLevelBtn.style.display = 'none';
+            restartBtn.style.display = 'none';
+            backMenuBtn.style.display = 'none';
+            statusEl.textContent = 'Choose Play, How to Play, or Level Select';
+        }
+
+        function showHowToPlay() {
+            overlayTitleEl.textContent = 'How to Play';
+            overlayTextEl.textContent = 'Drive on the roads using Arrow keys, WASD, or the on-screen D-pad. Pick up supplies at the amber Supply Depot and deliver them to the red Hospital. Avoid road blocks and moving traffic (-5s). On Level 5, refill at cyan FUEL stations before your fuel bar runs out.';
+            menuPanelEl.style.display = 'none';
+            levelGridEl.style.display = 'none';
+            backMenuBtn.style.display = 'inline-block';
+        }
+
+        function showLevelSelect() {
+            overlayTitleEl.textContent = 'Level Select';
+            overlayTextEl.textContent = 'Complete each level to unlock the next.';
+            menuPanelEl.style.display = 'none';
+            levelGridEl.style.display = 'grid';
+            levelGridEl.innerHTML = '';
+            LEVELS.forEach((cfg, idx) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'level-card-btn';
+                const locked = idx > unlockedLevel;
+                btn.disabled = locked;
+                btn.textContent = locked ? `🔒 Level ${idx + 1}` : `Level ${idx + 1}\n${cfg.name}`;
+                btn.addEventListener('click', () => {
+                    if (idx <= unlockedLevel) {
+                        score = 0;
+                        loadLevel(idx);
+                    }
+                });
+                levelGridEl.appendChild(btn);
+            });
+            backMenuBtn.style.display = 'inline-block';
+        }
+
+        playBtn.addEventListener('click', () => {
+            score = 0;
+            loadLevel(Math.min(unlockedLevel, LEVELS.length - 1));
+        });
+        howToBtn.addEventListener('click', showHowToPlay);
+        levelSelectBtn.addEventListener('click', showLevelSelect);
+        backMenuBtn.addEventListener('click', showStartMenu);
 
         startBtn.addEventListener('click', () => {
             gameState = 'playing';
             overlayEl.classList.remove('show');
             startBtn.style.display = 'none';
             restartBtn.style.display = 'inline-block';
+            backMenuBtn.style.display = 'none';
             statusEl.textContent = 'Drive to the Supply Depot to pick up supplies';
         });
 
@@ -609,10 +745,19 @@
             gameState = state;
             overlayEl.classList.remove('win', 'lose');
             overlayEl.classList.add('show', state);
+            menuPanelEl.style.display = 'none';
+            levelGridEl.style.display = 'none';
             startBtn.style.display = 'none';
             restartBtn.style.display = 'inline-block';
+            backMenuBtn.style.display = 'inline-block';
             const hasNext = currentLevelIndex < LEVELS.length - 1;
             if (state === 'win') {
+                if (hasNext && unlockedLevel < currentLevelIndex + 1) {
+                    unlockedLevel = currentLevelIndex + 1;
+                    try {
+                        localStorage.setItem('medicalSupplyUnlockedLevel', String(unlockedLevel));
+                    } catch (_) { }
+                }
                 if (hasNext) {
                     overlayTitleEl.textContent = `Level ${level} Complete!`;
                     overlayTextEl.textContent = `Delivered ${deliveries} / ${targetDeliveries} · Score: ${score}`;
@@ -1149,6 +1294,7 @@
         }
 
         loadLevel(0);
+        showStartMenu();
         requestAnimationFrame(gameLoop);
     </script>
 </body>
