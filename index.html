@@ -365,6 +365,37 @@
                     { col: 6, row: 1, delay: 30, warnDuration: 2 },
                 ],
             },
+            {
+                name: 'Gridlock Crisis',
+                timer: 75,
+                target: 3,
+                spawn: { col: 3, row: 2 },
+                depot: { col: 0, row: 2, w: 3, h: 2 },
+                hospital: { col: 13, row: 6, w: 2, h: 2 },
+                map: [
+                    'BBBRBBBBBRBBBBBR',
+                    'RRRRRXXRRRRRRRRR',
+                    'DDDRBBBRBGBBBRHR',
+                    'DDDRBBBRBBBBBBBR',
+                    'BBBRBBBRBBGGBBBR',
+                    'RRRRRRRRRRXRRRRR',
+                    'GGGRBBBRBBBRBHHR',
+                    'BBBRBBBRBBBRBHHR',
+                    'BBBRBBBRBBBRBBBR',
+                    'RRRRRRRRRRRRRRRR',
+                    'BBBRBBBBBRGBBBBR',
+                    'GGGRBBBBBRBBBBBR',
+                ],
+                // Moving traffic: hitting traffic removes 5 seconds with brief protection
+                hazards: [
+                    { col: 6, row: 5, axis: 'h', min: 4, max: 9, speed: 120, penalty: 5 },
+                    { col: 9, row: 9, axis: 'h', min: 4, max: 14, speed: 145, penalty: 5 },
+                    { col: 11, row: 5, axis: 'v', min: 1, max: 9, speed: 115, penalty: 5 },
+                ],
+                dynamicBlocks: [
+                    { col: 7, row: 8, delay: 14, warnDuration: 2 },
+                ],
+            },
         ];
 
         // Active level state
@@ -902,6 +933,10 @@
         }
 
         function drawPlayer() {
+            // Brief blink effect during post-hit protection window
+            if (hitCooldown > 0 && Math.floor(hitCooldown * 12) % 2 === 0) {
+                return;
+            }
             ctx.save();
             ctx.translate(player.x, player.y);
             ctx.rotate(player.angle);
