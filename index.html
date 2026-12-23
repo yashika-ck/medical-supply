@@ -157,6 +157,17 @@
             letter-spacing: 0.02em;
         }
 
+        .star-rating {
+            font-size: 34px;
+            letter-spacing: 6px;
+            color: #facc15;
+            display: none;
+        }
+
+        .star-rating.show {
+            display: block;
+        }
+
         .overlay.win h2 {
             color: #4ade80;
         }
@@ -324,6 +335,7 @@
         <canvas id="gameCanvas" width="800" height="600"></canvas>
         <div id="overlay" class="overlay" role="dialog" aria-live="polite">
             <h2 id="overlayTitle">Medical Supply Run</h2>
+            <div id="starRating" class="star-rating" aria-label="Star rating"></div>
             <p id="overlayText"></p>
             <div id="menuPanel" class="menu-actions" style="display:none;">
                 <button id="playBtn" class="menu-btn primary" type="button">Play</button>
@@ -336,7 +348,7 @@
                     style="display:none; background:#38bdf8;">Start</button>
                 <button id="nextLevelBtn" class="restart-btn" type="button"
                     style="display:none; background:#4ade80;">Next Level</button>
-                <button id="restartBtn" class="restart-btn" type="button">Restart</button>
+                <button id="restartBtn" class="restart-btn" type="button">Retry</button>
                 <button id="backMenuBtn" class="menu-btn" type="button" style="display:none;">Menu</button>
             </div>
         </div>
@@ -372,6 +384,7 @@
         const statusEl = document.getElementById('status');
         const overlayEl = document.getElementById('overlay');
         const overlayTitleEl = document.getElementById('overlayTitle');
+        const starRatingEl = document.getElementById('starRating');
         const overlayTextEl = document.getElementById('overlayText');
         const menuPanelEl = document.getElementById('menuPanel');
         const levelGridEl = document.getElementById('levelGrid');
@@ -603,6 +616,18 @@
             }
         }
 
+        function calcStars(remaining, total) {
+            if (total <= 0) return 1;
+            const ratio = remaining / total;
+            if (ratio >= 0.5) return 3;
+            if (ratio >= 0.25) return 2;
+            return 1;
+        }
+
+        function formatStars(count) {
+            return '★'.repeat(count) + '☆'.repeat(3 - count);
+        }
+
         function loadLevel(index) {
             currentLevelIndex = index;
             const cfg = LEVELS[index];
@@ -655,6 +680,7 @@
             toastTimer = 0;
             gameState = 'playing';
             overlayEl.classList.remove('show', 'win', 'lose');
+            starRatingEl.classList.remove('show');
             menuPanelEl.style.display = 'none';
             levelGridEl.style.display = 'none';
             startBtn.style.display = 'none';
@@ -681,6 +707,7 @@
             keys.clear();
             overlayEl.classList.remove('win', 'lose');
             overlayEl.classList.add('show');
+            starRatingEl.classList.remove('show');
             overlayTitleEl.textContent = 'Medical Supply Run';
             overlayTextEl.textContent = 'Deliver medical supplies from the Depot to the Hospital before time runs out.';
             menuPanelEl.style.display = 'flex';
@@ -751,7 +778,13 @@
             restartBtn.style.display = 'inline-block';
             backMenuBtn.style.display = 'inline-block';
             const hasNext = currentLevelIndex < LEVELS.length - 1;
+            const cfg = LEVELS[currentLevelIndex];
+
             if (state === 'win') {
+                const stars = calcStars(timeLeft, cfg.timer);
+                starRatingEl.textContent = formatStars(stars);
+                starRatingEl.classList.add('show');
+
                 if (hasNext && unlockedLevel < currentLevelIndex + 1) {
                     unlockedLevel = currentLevelIndex + 1;
                     try {
@@ -760,27 +793,35 @@
                 }
                 if (hasNext) {
                     overlayTitleEl.textContent = `Level ${level} Complete!`;
-                    overlayTextEl.textContent = `Delivered ${deliveries} / ${targetDeliveries} · Score: ${score}`;
+                    overlayTextEl.textContent = `${stars} / 3 Stars · Delivered ${deliveries} / ${targetDeliveries} · Time Left: ${formatTime(timeLeft)} · Score: ${score}`;
                     nextLevelBtn.style.display = 'inline-block';
-                    statusEl.textContent = 'Level complete! Click Next Level to continue';
+                    restartBtn.textContent = 'Retry';
+                    statusEl.textContent = 'Level complete! Choose Next Level, Retry, or Menu';
                 } else {
-                    overlayTitleEl.textContent = 'All Levels Complete!';
-                    overlayTextEl.textContent = `Final Score: ${score} · You beat all ${LEVELS.length} levels!`;
+                    overlayTitleEl.textContent = 'Victory! All 5 Levels Complete!';
+                    overlayTextEl.textContent = `Level 5 Rating: ${stars} / 3 Stars · Final Score: ${score} · Thank you for saving the city!`;
                     nextLevelBtn.style.display = 'none';
-                    statusEl.textContent = 'Victory! Click Restart to play again';
+                    restartBtn.textContent = 'Play Again';
+                    statusEl.textContent = 'Victory! Click Play Again or Menu';
                 }
             } else {
+                starRatingEl.classList.remove('show');
                 overlayTitleEl.textContent = customTitle || "Time's Up!";
                 overlayTextEl.textContent = `Level ${level}: Delivered ${deliveries} / ${targetDeliveries} · Score: ${score}`;
                 nextLevelBtn.style.display = 'none';
-                statusEl.textContent = `${overlayTitleEl.textContent} Click Restart to try again`;
+                restartBtn.textContent = 'Retry';
+                statusEl.textContent = `${overlayTitleEl.textContent} Click Retry or Menu`;
             }
         }
 
         function resetGame() {
-            score = 0;
             keys.clear();
-            loadLevel(0);
+            if (currentLevelIndex === LEVELS.length - 1 && gameState === 'win') {
+                score = 0;
+                loadLevel(0);
+            } else {
+                loadLevel(currentLevelIndex);
+            }
         }
 
         nextLevelBtn.addEventListener('click', () => {
