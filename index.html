@@ -560,6 +560,76 @@
             return map[row][col];
         }
 
+        function getAdjacentRoadTiles(zone, blockedCol, blockedRow) {
+            const cStart = Math.floor(zone.x / TILE);
+            const cEnd = Math.floor((zone.x + zone.w - 1) / TILE);
+            const rStart = Math.floor(zone.y / TILE);
+            const rEnd = Math.floor((zone.y + zone.h - 1) / TILE);
+            const found = [];
+            const seen = new Set();
+
+            for (let r = rStart; r <= rEnd; r++) {
+                for (let c = cStart; c <= cEnd; c++) {
+                    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+                    for (const [dc, dr] of dirs) {
+                        const nc = c + dc;
+                        const nr = r + dr;
+                        const key = `${nc},${nr}`;
+                        if (seen.has(key)) continue;
+                        if (nc === blockedCol && nr === blockedRow) continue;
+                        if (getTile(nc, nr) === 'R') {
+                            seen.add(key);
+                            found.push([nc, nr]);
+                        }
+                    }
+                }
+            }
+            return found;
+        }
+
+        function hasRoadPath(start, targets, blockedCol, blockedRow) {
+            if (!targets.length) return false;
+            const targetSet = new Set(targets.map(([c, r]) => `${c},${r}`));
+            const startKey = `${start[0]},${start[1]}`;
+            if (targetSet.has(startKey)) return true;
+
+            const queue = [start];
+            const visited = new Set([startKey]);
+            const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+            while (queue.length > 0) {
+                const [c, r] = queue.shift();
+                for (const [dc, dr] of dirs) {
+                    const nc = c + dc;
+                    const nr = r + dr;
+                    const key = `${nc},${nr}`;
+                    if (visited.has(key)) continue;
+                    if (nc === blockedCol && nr === blockedRow) continue;
+                    if (getTile(nc, nr) !== 'R') continue;
+                    if (targetSet.has(key)) return true;
+                    visited.add(key);
+                    queue.push([nc, nr]);
+                }
+            }
+            return false;
+        }
+
+        function canPlaceDynamicBlock(col, row) {
+            const pCol = Math.floor(player.x / TILE);
+            const pRow = Math.floor(player.y / TILE);
+            // Never place a block on the ambulance
+            if (pCol === col && pRow === row) return false;
+
+            const depotRoads = getAdjacentRoadTiles(depotZone, col, row);
+            const hospitalRoads = getAdjacentRoadTiles(hospitalZone, col, row);
+            if (!depotRoads.length || !hospitalRoads.length) return false;
+
+            // Ensure ambulance can still reach both depot and hospital
+            const canReachDepot = hasRoadPath([pCol, pRow], depotRoads, col, row);
+            const canReachHospital = hasRoadPath([pCol, pRow], hospitalRoads, col, row);
+            return canReachDepot && canReachHospital;
+        }
+
         function isSolid(x, y) {
             const half = player.w / 2 - 2;
             // Keep ambulance strictly inside the canvas bounds
@@ -636,14 +706,22 @@
                 hitCooldown = Math.max(0, hitCooldown - dt);
             }
 
-            // Dynamic road blocks with 2-second flashing warning
+            // Dynamic road blocks with 2-second flashing warning + BFS pathfinding check
             levelElapsed += dt;
             for (const b of activeDynamicBlocks) {
                 if (b.state === 'waiting' && levelElapsed >= b.delay) {
+                    if (!canPlaceDynamicBlock(b.col, b.row)) {
+                        b.state = 'skipped';
+                        continue;
+                    }
                     b.state = 'warning';
                     toastText = 'Warning: road closing ahead!';
                     toastTimer = 2.0;
                 } else if (b.state === 'warning' && levelElapsed >= b.delay + b.warnDuration) {
+                    if (!canPlaceDynamicBlock(b.col, b.row)) {
+                        b.state = 'skipped';
+                        continue;
+                    }
                     b.state = 'blocked';
                     map[b.row][b.col] = 'X';
                 }
