@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Medical Supply Run — City Map</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #0f172a;
+      color: #f8fafc;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      gap: 12px;
+      padding: 16px;
+    }
+    .hud {
+      width: 800px;
+      max-width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 14px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 10px 16px;
+    }
+    .hud strong { color: #38bdf8; }
+    .legend {
+      display: flex;
+      gap: 14px;
+      font-size: 12px;
+      color: #cbd5e1;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .legend span { display: inline-flex; align-items: center; gap: 6px; }
+    .swatch { width: 12px; height: 12px; border-radius: 2px; display: inline-block; }
+    canvas {
+      border: 2px solid #334155;
+      border-radius: 8px;
+      background: #1e293b;
+      max-width: 100%;
+      height: auto;
+      display: block;
+    }
+    .controls {
+      font-size: 12px;
+      color: #94a3b8;
+    }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <div><strong>Medical Supply Run</strong></div>
+    <div id="status">Drive to the Supply Depot to pick up supplies</div>
+    <div>Delivered: <strong id="score">0</strong></div>
+  </div>
+
+  <canvas id="gameCanvas" width="800" height="600"></canvas>
+
+  <div class="legend">
+    <span><i class="swatch" style="background:#475569"></i>Road</span>
+    <span><i class="swatch" style="background:#3b82f6"></i>Building</span>
+    <span><i class="swatch" style="background:#f59e0b"></i>Supply Depot</span>
+    <span><i class="swatch" style="background:#ef4444"></i>Hospital</span>
+    <span><i class="swatch" style="background:#22c55e"></i>Park / Ground</span>
+  </div>
+  <div class="controls">Controls: Arrow keys or WASD to drive</div>
+
+  <script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const statusEl = document.getElementById('status');
+
+    // 16 x 12 tile grid -> 16*50 = 800, 12*50 = 600
+    const TILE = 50;
+    const COLS = 16;
+    const ROWS = 12;
+
+    // R = Road, B = Building, D = Supply Depot, H = Hospital, G = Open Ground / Park
+    const map = [
+      'BBBRBBBBBRBBBBBR',
+      'RRRRRRRRRRRRRRRR',
+      'DDDRBGBBBRBGGBHR',
+      'DDDRBBBBBRBGBBHR',
+      'BBBRBGBBBRBBGGBR',
+      'RRRRRRRRRRRRRRRR',
+      'GGGRBBBGGRBBBHHR',
+      'BBBRBGBBBRBBBHHR',
+      'BBBRBBBBBRBGGBBR',
+      'RRRRRRRRRRRRRRRR',
+      'BBBRBGBBBRBGBBBR',
+      'GGGRBBBBBRBBBBBR',
+    ];
+
+    // Zones (for pickup & dropoff labels/detection)
+    const depotZone = { x: 0, y: 2 * TILE, w: 3 * TILE, h: 2 * TILE };
+    const hospitalZone = { x: 13 * TILE, y: 6 * TILE, w: 2 * TILE, h: 2 * TILE };
+
+    // Player ambulance
+    const player = {
+      x: 3 * TILE + TILE / 2,
+      y: 1 * TILE + TILE / 2,
+      w: 24,
+      h: 24,
+      speed: 190,
+      angle: 0,
+      carrying: false,
+    };
+
+    let score = 0;
+    let lastTime = 0;
+    const keys = new Set();
+
+    window.addEventListener('keydown', (e) => {
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) {
+        e.preventDefault();
+      }
+      keys.add(e.key.toLowerCase());
+    });
+    window.addEventListener('keyup', (e) => {
+      keys.delete(e.key.toLowerCase());
+    });
+
+    function getTile(col, row) {
+      if (col < 0 || col >= COLS || row < 0 || row >= ROWS) return 'B';
+      return map[row][col];
+    }
+
+    function isSolid(x, y) {
+      const half = player.w / 2 - 2;
+      const points = [
+        [x - half, y - half],
+        [x + half, y - half],
+        [x - half, y + half],
+        [x + half, y + half],
+      ];
+      return points.some(([px, py]) => {
+        const t = getTile(Math.floor(px / TILE), Math.floor(py / TILE));
+        return t === 'B';
+      });
+    }
+
+    function overlaps(ax, ay, ar, rect) {
+      return (
+        ax + ar > rect.x - 10 &&
+        ax - ar < rect.x + rect.w + 10 &&
+        ay + ar > rect.y - 10 &&
+        ay - ar < rect.y + rect.h + 10
+      );
+    }
+
+    function update(dt) {
+      let dx = 0;
+      let dy = 0;
+      if (keys.has('arrowup') || keys.has('w')) dy -= 1;
+      if (keys.has('arrowdown') || keys.has('s')) dy += 1;
+      if (keys.has('arrowleft') || keys.has('a')) dx -= 1;
+      if (keys.has('arrowright') || keys.has('d')) dx += 1;
+
+      if (dx !== 0 || dy !== 0) {
+        const len = Math.hypot(dx, dy);
+        dx /= len;
+        dy /= len;
+        player.angle = Math.atan2(dy, dx);
+
+        const nextX = Math.max(player.w / 2, Math.min(canvas.width - player.w / 2, player.x + dx * player.speed * dt));
+        const nextY = Math.max(player.h / 2, Math.min(canvas.height - player.h / 2, player.y + dy * player.speed * dt));
+
+        if (!isSolid(nextX, player.y)) player.x = nextX;
+        if (!isSolid(player.x, nextY)) player.y = nextY;
+      }
+
+      if (!player.carrying && overlaps(player.x, player.y, player.w / 2, depotZone)) {
+        player.carrying = true;
+        statusEl.textContent = 'Supplies loaded! Deliver them to the Hospital';
+      }
+
+      if (player.carrying && overlaps(player.x, player.y, player.w / 2, hospitalZone)) {
+        player.carrying = false;
+        score += 1;
+        scoreEl.textContent = score;
+        statusEl.textContent = 'Delivered! Return to the Supply Depot for more';
+      }
+    }
+
+    function drawMap() {
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const code = map[r][c];
+          const x = c * TILE;
+          const y = r * TILE;
+
+          if (code === 'R') {
+            ctx.fillStyle = '#475569';
+          } else if (code === 'B') {
+            ctx.fillStyle = '#3b82f6';
+          } else if (code === 'D') {
+            ctx.fillStyle = '#f59e0b';
+          } else if (code === 'H') {
+            ctx.fillStyle = '#ef4444';
+          } else {
+            ctx.fillStyle = '#22c55e';
+          }
+
+          ctx.fillRect(x, y, TILE, TILE);
+          ctx.strokeStyle = 'rgba(15, 23, 42, 0.25)';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(x, y, TILE, TILE);
+
+          if (code === 'B') {
+            ctx.fillStyle = '#1d4ed8';
+            ctx.fillRect(x + 8, y + 8, TILE - 16, TILE - 16);
+          } else if (code === 'G') {
+            ctx.fillStyle = 'rgba(22, 163, 74, 0.5)';
+            ctx.beginPath();
+            ctx.arc(x + TILE / 2, y + TILE / 2, 10, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (code === 'R') {
+            const left = getTile(c - 1, r) === 'R';
+            const right = getTile(c + 1, r) === 'R';
+            const up = getTile(c, r - 1) === 'R';
+            const down = getTile(c, r + 1) === 'R';
+            ctx.strokeStyle = 'rgba(226, 232, 240, 0.65)';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([8, 6]);
+            if ((left || right) && !(up || down)) {
+              ctx.beginPath();
+              ctx.moveTo(x + 4, y + TILE / 2);
+              ctx.lineTo(x + TILE - 4, y + TILE / 2);
+              ctx.stroke();
+            } else if ((up || down) && !(left || right)) {
+              ctx.beginPath();
+              ctx.moveTo(x + TILE / 2, y + 4);
+              ctx.lineTo(x + TILE / 2, y + TILE - 4);
+              ctx.stroke();
+            }
+            ctx.setLineDash([]);
+          }
+        }
+      }
+
+      // Supply Depot highlight & label
+      ctx.strokeStyle = '#fef3c7';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(depotZone.x + 2, depotZone.y + 2, depotZone.w - 4, depotZone.h - 4);
+      ctx.fillStyle = '#78350f';
+      ctx.fillRect(depotZone.x + 58, depotZone.y + 18, 34, 24);
+      ctx.strokeStyle = '#fef3c7';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(depotZone.x + 58, depotZone.y + 18, 34, 24);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 14px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('SUPPLY DEPOT', depotZone.x + depotZone.w / 2, depotZone.y + 68);
+
+      // Hospital highlight & label
+      ctx.strokeStyle = '#fee2e2';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(hospitalZone.x + 2, hospitalZone.y + 2, hospitalZone.w - 4, hospitalZone.h - 4);
+      const hx = hospitalZone.x + hospitalZone.w / 2;
+      const hy = hospitalZone.y + 34;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(hx - 6, hy - 16, 12, 32);
+      ctx.fillRect(hx - 16, hy - 6, 32, 12);
+      ctx.font = 'bold 13px system-ui, sans-serif';
+      ctx.fillText('HOSPITAL', hx, hospitalZone.y + 78);
+
+      // Subtle road labels
+      ctx.fillStyle = 'rgba(248, 250, 252, 0.75)';
+      ctx.font = '600 12px system-ui, sans-serif';
+      ctx.fillText('North Ave', 420, 79);
+      ctx.fillText('Central Ave', 420, 279);
+      ctx.fillText('South Ave', 420, 479);
+    }
+
+    function drawPlayer() {
+      ctx.save();
+      ctx.translate(player.x, player.y);
+      ctx.rotate(player.angle);
+
+      // Body
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2;
+      ctx.fillRect(-14, -10, 28, 20);
+      ctx.strokeRect(-14, -10, 28, 20);
+
+      // Windshield
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(5, -7, 7, 14);
+
+      // Cross or cargo indicator
+      if (player.carrying) {
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(-10, -6, 12, 12);
+      } else {
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(-6, -2, 8, 4);
+        ctx.fillRect(-4, -4, 4, 8);
+      }
+
+      ctx.restore();
+    }
+
+    function render() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawMap();
+      drawPlayer();
+    }
+
+    function gameLoop(timestamp) {
+      if (!lastTime) lastTime = timestamp;
+      const dt = Math.min((timestamp - lastTime) / 1000, 0.05);
+      lastTime = timestamp;
+
+      update(dt);
+      render();
+      requestAnimationFrame(gameLoop);
+    }
+
+    requestAnimationFrame(gameLoop);
+  </script>
+</body>
+</html>
