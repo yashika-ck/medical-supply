@@ -77,6 +77,40 @@
       font-size: 12px;
       color: #94a3b8;
     }
+    .touch-controls {
+      display: grid;
+      grid-template-columns: repeat(3, 56px);
+      grid-template-rows: repeat(2, 52px);
+      gap: 8px;
+      justify-content: center;
+      margin-top: 4px;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+    .dpad-btn {
+      background: #1e293b;
+      color: #f8fafc;
+      border: 1px solid #475569;
+      border-radius: 10px;
+      font-size: 20px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      touch-action: none;
+    }
+    .dpad-btn:active,
+    .dpad-btn.active {
+      background: #38bdf8;
+      color: #0f172a;
+      border-color: #7dd3fc;
+    }
+    .dpad-up { grid-column: 2; grid-row: 1; }
+    .dpad-left { grid-column: 1; grid-row: 2; }
+    .dpad-down { grid-column: 2; grid-row: 2; }
+    .dpad-right { grid-column: 3; grid-row: 2; }
   </style>
 </head>
 
@@ -96,7 +130,14 @@
     <span><i class="swatch" style="background:#ef4444"></i>Hospital</span>
     <span><i class="swatch" style="background:#22c55e"></i>Park / Ground</span>
   </div>
-  <div class="controls">Controls: Arrow keys or WASD to drive</div>
+  <div class="controls">Controls: Arrow keys, WASD, or on-screen buttons</div>
+
+  <div class="touch-controls" aria-label="On-screen driving controls">
+    <button class="dpad-btn dpad-up" data-dir="arrowup" aria-label="Move Up">▲</button>
+    <button class="dpad-btn dpad-left" data-dir="arrowleft" aria-label="Move Left">◀</button>
+    <button class="dpad-btn dpad-down" data-dir="arrowdown" aria-label="Move Down">▼</button>
+    <button class="dpad-btn dpad-right" data-dir="arrowright" aria-label="Move Right">▶</button>
+  </div>
 
   <script>
     const canvas = document.getElementById('gameCanvas');
@@ -129,10 +170,10 @@
     const depotZone = { x: 0, y: 2 * TILE, w: 3 * TILE, h: 2 * TILE };
     const hospitalZone = { x: 13 * TILE, y: 6 * TILE, w: 2 * TILE, h: 2 * TILE };
 
-    // Player ambulance
+    // Player ambulance (starts right beside the Supply Depot)
     const player = {
       x: 3 * TILE + TILE / 2,
-      y: 1 * TILE + TILE / 2,
+      y: 2 * TILE + TILE / 2,
       w: 24,
       h: 24,
       speed: 190,
@@ -152,6 +193,25 @@
     });
     window.addEventListener('keyup', (e) => {
       keys.delete(e.key.toLowerCase());
+    });
+
+    // On-screen touch & pointer controls
+    document.querySelectorAll('.dpad-btn').forEach((btn) => {
+      const dir = btn.dataset.dir;
+      const press = (e) => {
+        e.preventDefault();
+        keys.add(dir);
+        btn.classList.add('active');
+      };
+      const release = (e) => {
+        e.preventDefault();
+        keys.delete(dir);
+        btn.classList.remove('active');
+      };
+      btn.addEventListener('pointerdown', press);
+      btn.addEventListener('pointerup', release);
+      btn.addEventListener('pointercancel', release);
+      btn.addEventListener('pointerleave', release);
     });
 
     function getTile(col, row) {
