@@ -137,7 +137,7 @@
   <div class="hud">
     <div><strong>Medical Supply Run</strong></div>
     <div id="status">Drive to the Supply Depot to pick up supplies</div>
-    <div>Delivered: <strong id="score">0</strong></div>
+    <div>Score: <strong id="score">0</strong> &nbsp;|&nbsp; Delivered: <strong id="deliveries">0</strong></div>
   </div>
 
   <canvas id="gameCanvas" width="800" height="600"></canvas>
@@ -162,6 +162,7 @@
     const canvas = document.getElementById('gameCanvas');
     const ctx = canvas.getContext('2d');
     const scoreEl = document.getElementById('score');
+    const deliveriesEl = document.getElementById('deliveries');
     const statusEl = document.getElementById('status');
 
     // 16 x 12 tile grid -> 16*50 = 800, 12*50 = 600
@@ -201,6 +202,7 @@
     };
 
     let score = 0;
+    let deliveries = 0;
     let lastTime = 0;
     let toastText = '';
     let toastTimer = 0;
@@ -301,9 +303,13 @@
 
       if (player.carrying && overlaps(player.x, player.y, player.w / 2, hospitalZone)) {
         player.carrying = false;
-        score += 1;
+        score += 100;
+        deliveries += 1;
         scoreEl.textContent = score;
-        statusEl.textContent = 'Delivered! Return to the Supply Depot for more';
+        deliveriesEl.textContent = deliveries;
+        statusEl.textContent = 'Delivered! Return to the Supply Depot for a new pickup';
+        toastText = 'Delivered! +100 pts';
+        toastTimer = 2.0;
       }
     }
 
