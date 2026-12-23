@@ -77,6 +77,7 @@
       font-size: 12px;
       color: #94a3b8;
     }
+
     .touch-controls {
       display: grid;
       grid-template-columns: repeat(3, 56px);
@@ -88,6 +89,7 @@
       -webkit-user-select: none;
       touch-action: none;
     }
+
     .dpad-btn {
       background: #1e293b;
       color: #f8fafc;
@@ -101,16 +103,33 @@
       cursor: pointer;
       touch-action: none;
     }
+
     .dpad-btn:active,
     .dpad-btn.active {
       background: #38bdf8;
       color: #0f172a;
       border-color: #7dd3fc;
     }
-    .dpad-up { grid-column: 2; grid-row: 1; }
-    .dpad-left { grid-column: 1; grid-row: 2; }
-    .dpad-down { grid-column: 2; grid-row: 2; }
-    .dpad-right { grid-column: 3; grid-row: 2; }
+
+    .dpad-up {
+      grid-column: 2;
+      grid-row: 1;
+    }
+
+    .dpad-left {
+      grid-column: 1;
+      grid-row: 2;
+    }
+
+    .dpad-down {
+      grid-column: 2;
+      grid-row: 2;
+    }
+
+    .dpad-right {
+      grid-column: 3;
+      grid-row: 2;
+    }
   </style>
 </head>
 
