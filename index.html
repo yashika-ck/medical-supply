@@ -583,7 +583,7 @@
                 timer: 70,
                 target: 4,
                 useFuel: true,
-                fuelDrain: 5.5,
+                fuelDrain: 4.5,
                 spawn: { col: 3, row: 2 },
                 depot: { col: 0, row: 2, w: 3, h: 2 },
                 hospital: { col: 13, row: 6, w: 2, h: 2 },
@@ -850,6 +850,8 @@
             player.carrying = false;
             toastText = '';
             toastTimer = 0;
+            particles = [];
+            lastTime = 0;
             gameState = 'playing';
             pauseBtn.textContent = '⏸ Pause';
             overlayEl.classList.remove('show', 'win', 'lose');
@@ -1038,6 +1040,10 @@
             return map[row][col];
         }
 
+        function isPassableTile(t) {
+            return t === 'R' || t === 'F';
+        }
+
         function getAdjacentRoadTiles(zone, blockedCol, blockedRow) {
             const cStart = Math.floor(zone.x / TILE);
             const cEnd = Math.floor((zone.x + zone.w - 1) / TILE);
@@ -1055,7 +1061,7 @@
                         const key = `${nc},${nr}`;
                         if (seen.has(key)) continue;
                         if (nc === blockedCol && nr === blockedRow) continue;
-                        if (getTile(nc, nr) === 'R') {
+                        if (isPassableTile(getTile(nc, nr))) {
                             seen.add(key);
                             found.push([nc, nr]);
                         }
@@ -1083,7 +1089,7 @@
                     const key = `${nc},${nr}`;
                     if (visited.has(key)) continue;
                     if (nc === blockedCol && nr === blockedRow) continue;
-                    if (getTile(nc, nr) !== 'R') continue;
+                    if (!isPassableTile(getTile(nc, nr))) continue;
                     if (targetSet.has(key)) return true;
                     visited.add(key);
                     queue.push([nc, nr]);
