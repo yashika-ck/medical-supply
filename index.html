@@ -325,6 +325,49 @@
             grid-column: 3;
             grid-row: 2;
         }
+
+        @media (max-width: 640px) {
+            body {
+                padding: 8px;
+                gap: 8px;
+                justify-content: flex-start;
+            }
+
+            .hud {
+                padding: 8px 10px;
+                font-size: 12px;
+            }
+
+            .hud-stats {
+                gap: 6px;
+                justify-content: center;
+            }
+
+            .legend {
+                gap: 8px;
+                font-size: 11px;
+            }
+
+            .overlay h2 {
+                font-size: 24px;
+            }
+
+            .overlay p {
+                font-size: 14px;
+            }
+
+            .touch-controls {
+                grid-template-columns: repeat(3, 74px);
+                grid-template-rows: repeat(2, 64px);
+                gap: 10px;
+                margin-top: 6px;
+            }
+
+            .dpad-btn {
+                font-size: 26px;
+                border-radius: 14px;
+            }
+        }
     </style>
 </head>
 
@@ -342,6 +385,7 @@
                     <div id="fuelFill" class="fuel-fill"></div>
                 </div>
             </div>
+            <button id="pauseBtn" class="mute-btn" type="button" aria-label="Pause or resume game">⏸ Pause</button>
             <button id="muteBtn" class="mute-btn" type="button" aria-label="Toggle sound">🔊 Sound</button>
         </div>
         <div id="status" class="hud-status">Read the instructions and press Start</div>
@@ -397,6 +441,7 @@
         const deliveriesEl = document.getElementById('deliveries');
         const fuelWrapEl = document.getElementById('fuelWrap');
         const fuelFillEl = document.getElementById('fuelFill');
+        const pauseBtn = document.getElementById('pauseBtn');
         const muteBtn = document.getElementById('muteBtn');
         const statusEl = document.getElementById('status');
         const overlayEl = document.getElementById('overlay');
@@ -684,6 +729,36 @@
             }
         }
 
+        function togglePause() {
+            if (gameState === 'playing') {
+                gameState = 'paused';
+                keys.clear();
+                pauseBtn.textContent = '▶ Resume';
+                overlayEl.classList.remove('win', 'lose');
+                overlayEl.classList.add('show');
+                starRatingEl.classList.remove('show');
+                menuPanelEl.style.display = 'none';
+                levelGridEl.style.display = 'none';
+                startBtn.style.display = 'none';
+                nextLevelBtn.style.display = 'none';
+                restartBtn.textContent = 'Retry';
+                restartBtn.style.display = 'inline-block';
+                backMenuBtn.style.display = 'inline-block';
+                overlayTitleEl.textContent = 'Paused';
+                overlayTextEl.textContent = 'All timers and hazards are paused.';
+                statusEl.textContent = 'Game paused';
+            } else if (gameState === 'paused') {
+                gameState = 'playing';
+                pauseBtn.textContent = '⏸ Pause';
+                overlayEl.classList.remove('show');
+                statusEl.textContent = player.carrying
+                    ? 'Supplies loaded! Deliver them to the Hospital'
+                    : 'Drive to the Supply Depot to pick up supplies';
+            }
+        }
+
+        pauseBtn.addEventListener('click', togglePause);
+
         muteBtn.addEventListener('click', () => {
             muted = !muted;
             muteBtn.textContent = muted ? '🔇 Muted' : '🔊 Sound';
@@ -776,6 +851,7 @@
             toastText = '';
             toastTimer = 0;
             gameState = 'playing';
+            pauseBtn.textContent = '⏸ Pause';
             overlayEl.classList.remove('show', 'win', 'lose');
             starRatingEl.classList.remove('show');
             menuPanelEl.style.display = 'none';
