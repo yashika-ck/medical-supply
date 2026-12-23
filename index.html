@@ -202,6 +202,8 @@
 
     let score = 0;
     let lastTime = 0;
+    let toastText = '';
+    let toastTimer = 0;
     const keys = new Set();
 
     window.addEventListener('keydown', (e) => {
@@ -289,6 +291,12 @@
       if (!player.carrying && overlaps(player.x, player.y, player.w / 2, depotZone)) {
         player.carrying = true;
         statusEl.textContent = 'Supplies loaded! Deliver them to the Hospital';
+        toastText = 'Supplies loaded';
+        toastTimer = 2.0;
+      }
+
+      if (toastTimer > 0) {
+        toastTimer = Math.max(0, toastTimer - dt);
       }
 
       if (player.carrying && overlaps(player.x, player.y, player.w / 2, hospitalZone)) {
@@ -405,10 +413,17 @@
       ctx.fillStyle = '#38bdf8';
       ctx.fillRect(5, -7, 7, 14);
 
-      // Cross or cargo indicator
+      // Supply box icon when carrying cargo
       if (player.carrying) {
         ctx.fillStyle = '#f59e0b';
-        ctx.fillRect(-10, -6, 12, 12);
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 1.5;
+        ctx.fillRect(-11, -6, 12, 12);
+        ctx.strokeRect(-11, -6, 12, 12);
+        ctx.beginPath();
+        ctx.moveTo(-11, 0);
+        ctx.lineTo(1, 0);
+        ctx.stroke();
       } else {
         ctx.fillStyle = '#ef4444';
         ctx.fillRect(-6, -2, 8, 4);
@@ -422,6 +437,26 @@
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       drawMap();
       drawPlayer();
+
+      if (toastTimer > 0 && toastText) {
+        ctx.save();
+        ctx.font = 'bold 14px system-ui, sans-serif';
+        const tw = ctx.measureText(toastText).width;
+        const bx = canvas.width / 2 - tw / 2 - 14;
+        const by = 18;
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(bx, by, tw + 28, 32, 8);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fef3c7';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(toastText, canvas.width / 2, by + 16);
+        ctx.restore();
+      }
     }
 
     function gameLoop(timestamp) {
