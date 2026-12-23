@@ -88,6 +88,12 @@
       display: inline-block;
     }
 
+    .canvas-wrap {
+      position: relative;
+      width: 800px;
+      max-width: 100%;
+    }
+
     canvas {
       border: 2px solid #334155;
       border-radius: 8px;
@@ -95,6 +101,58 @@
       max-width: 100%;
       height: auto;
       display: block;
+    }
+
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      background: rgba(15, 23, 42, 0.86);
+      border-radius: 8px;
+      text-align: center;
+      padding: 24px;
+    }
+
+    .overlay.show {
+      display: flex;
+    }
+
+    .overlay h2 {
+      font-size: 32px;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+    }
+
+    .overlay.win h2 {
+      color: #4ade80;
+    }
+
+    .overlay.lose h2 {
+      color: #f87171;
+    }
+
+    .overlay p {
+      font-size: 16px;
+      color: #e2e8f0;
+    }
+
+    .restart-btn {
+      background: #38bdf8;
+      color: #0f172a;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 24px;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .restart-btn:hover {
+      background: #7dd3fc;
     }
 
     .controls {
@@ -169,7 +227,14 @@
     <div id="status" class="hud-status">Drive to the Supply Depot to pick up supplies</div>
   </div>
 
-  <canvas id="gameCanvas" width="800" height="600"></canvas>
+  <div class="canvas-wrap">
+    <canvas id="gameCanvas" width="800" height="600"></canvas>
+    <div id="overlay" class="overlay" role="dialog" aria-live="polite">
+      <h2 id="overlayTitle">You Win!</h2>
+      <p id="overlayText"></p>
+      <button id="restartBtn" class="restart-btn" type="button">Restart</button>
+    </div>
+  </div>
 
   <div class="legend">
     <span><i class="swatch" style="background:#475569"></i>Road</span>
@@ -195,6 +260,10 @@
     const timerEl = document.getElementById('timer');
     const deliveriesEl = document.getElementById('deliveries');
     const statusEl = document.getElementById('status');
+    const overlayEl = document.getElementById('overlay');
+    const overlayTitleEl = document.getElementById('overlayTitle');
+    const overlayTextEl = document.getElementById('overlayText');
+    const restartBtn = document.getElementById('restartBtn');
 
     // 16 x 12 tile grid -> 16*50 = 800, 12*50 = 600
     const TILE = 50;
@@ -237,10 +306,47 @@
     let deliveries = 0;
     let targetDeliveries = 3;
     let timeLeft = 60;
+    let gameState = 'playing'; // 'playing' | 'win' | 'lose'
     let lastTime = 0;
     let toastText = '';
     let toastTimer = 0;
     const keys = new Set();
+
+    function showEndScreen(state) {
+      gameState = state;
+      overlayEl.classList.remove('win', 'lose');
+      overlayEl.classList.add('show', state);
+      if (state === 'win') {
+        overlayTitleEl.textContent = 'You Win!';
+        overlayTextEl.textContent = `Target reached! Delivered ${deliveries} / ${targetDeliveries} supplies · Score: ${score}`;
+        statusEl.textContent = 'Target reached! Click Restart to play again';
+      } else {
+        overlayTitleEl.textContent = "Time's Up!";
+        overlayTextEl.textContent = `Delivered ${deliveries} / ${targetDeliveries} supplies · Score: ${score}`;
+        statusEl.textContent = "Time's up! Click Restart to try again";
+      }
+    }
+
+    function resetGame() {
+      level = 1;
+      score = 0;
+      deliveries = 0;
+      targetDeliveries = 3;
+      timeLeft = 60;
+      gameState = 'playing';
+      toastText = '';
+      toastTimer = 0;
+      keys.clear();
+      player.x = 3 * TILE + TILE / 2;
+      player.y = 2 * TILE + TILE / 2;
+      player.angle = 0;
+      player.carrying = false;
+      overlayEl.classList.remove('show', 'win', 'lose');
+      statusEl.textContent = 'Drive to the Supply Depot to pick up supplies';
+      updateHud();
+    }
+
+    restartBtn.addEventListener('click', resetGame);
 
     function formatTime(sec) {
       const s = Math.max(0, Math.ceil(sec));
@@ -319,18 +425,18 @@
     }
 
     function update(dt) {
+      if (gameState !== 'playing') {
+        if (toastTimer > 0) toastTimer = Math.max(0, toastTimer - dt);
+        return;
+      }
+
       if (timeLeft > 0) {
         timeLeft = Math.max(0, timeLeft - dt);
         updateHud();
         if (timeLeft === 0) {
-          statusEl.textContent = "Time's up! Refresh to play again";
-          toastText = "Time's up!";
-          toastTimer = 3.0;
+          showEndScreen('lose');
           return;
         }
-      } else {
-        if (toastTimer > 0) toastTimer = Math.max(0, toastTimer - dt);
-        return;
       }
 
       let dx = 0;
@@ -368,20 +474,14 @@
         player.carrying = false;
         score += 100;
         deliveries += 1;
+        updateHud();
         if (deliveries >= targetDeliveries) {
-          level += 1;
-          deliveries = 0;
-          targetDeliveries += 1;
-          timeLeft = Math.max(45, 65 - (level - 1) * 5);
-          statusEl.textContent = `Level ${level}! Target: ${targetDeliveries} deliveries`;
-          toastText = `Level ${level}!`;
-          toastTimer = 2.0;
+          showEndScreen('win');
         } else {
           statusEl.textContent = 'Delivered! Return to the Supply Depot for a new pickup';
           toastText = 'Delivered! +100 pts';
           toastTimer = 2.0;
         }
-        updateHud();
       }
     }
 
